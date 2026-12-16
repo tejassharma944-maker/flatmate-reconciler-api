@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/flats")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = {"http://localhost:5173", "https://flatmate-reconciler-ui.vercel.app"})
 public class FlatController {
 
     private final FlatRepository flatRepository;
