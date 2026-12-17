@@ -49,37 +49,45 @@ public class FlatController {
         this.settlementService = settlementService;
     }
 
-    // 1. Get all flats
-    @GetMapping
-    public List<FlatDTO> getAllFlats() {
-        return flatRepository.findAll().stream()
-                .map(FlatDTO::new)
-                .collect(Collectors.toList());
-    }
-
-    // 2. Create a new flat with auto-generated 6-char invite code
+    // 1. Create a new flat with auto-generated 6-char invite code + 4-digit PIN
     @PostMapping
     public ResponseEntity<?> createFlat(@RequestBody CreateFlatRequest request) {
         if (request.getName() == null || request.getName().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Flat name is required"));
         }
+        String pin = request.getPin() != null ? request.getPin().trim() : "";
+        if (!pin.matches("\\d{4}")) {
+            return ResponseEntity.badRequest().body(Map.of("error", "A 4-digit numeric PIN is required"));
+        }
+
         Flat flat = new Flat();
         flat.setName(request.getName().trim());
         flat.setInviteCode(UUID.randomUUID().toString().substring(0, 6).toUpperCase());
+        flat.setPin(pin);
         Flat saved = flatRepository.save(flat);
         return ResponseEntity.status(HttpStatus.CREATED).body(new FlatDTO(saved));
     }
 
-    // 3. Join/Find flat by invite code
-    @GetMapping("/invite/{code}")
-    public ResponseEntity<?> getFlatByInviteCode(@PathVariable String code) {
-        return flatRepository.findByInviteCode(code.trim().toUpperCase())
-                .<ResponseEntity<?>>map(flat -> ResponseEntity.ok(new FlatDTO(flat)))
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("error", "Invalid invite code")));
+    // 2. Join flat by Invite Code + 4-digit PIN (replaces public GET /api/flats)
+    @PostMapping("/join")
+    public ResponseEntity<?> joinFlat(@RequestBody Map<String, String> body) {
+        String code = body.getOrDefault("inviteCode", "").trim().toUpperCase();
+        String pin = body.getOrDefault("pin", "").trim();
+
+        if (code.isBlank() || pin.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invite code and 4-digit PIN are required"));
+        }
+
+        Flat flat = flatRepository.findByInviteCode(code).orElse(null);
+        if (flat == null || !flat.getPin().equals(pin)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Invalid invite code or PIN"));
+        }
+
+        return ResponseEntity.ok(new FlatDTO(flat));
     }
 
-    // 4. Get all roommates in a flat
+    // 3. Get all roommates in a flat
     @GetMapping("/{flatId}/members")
     public List<MemberDTO> getMembers(@PathVariable Long flatId) {
         return memberRepository.findByFlatId(flatId).stream()
@@ -87,7 +95,7 @@ public class FlatController {
                 .collect(Collectors.toList());
     }
 
-    // 5. Add a new roommate to a flat
+    // 4. Add a new roommate to a flat
     @PostMapping("/{flatId}/members")
     public ResponseEntity<?> addMember(@PathVariable Long flatId, @RequestBody AddMemberRequest request) {
         if (request.getName() == null || request.getName().isBlank() ||
@@ -110,7 +118,7 @@ public class FlatController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new MemberDTO(saved));
     }
 
-    // 6. Get all expenses in a flat
+    // 5. Get all expenses in a flat
     @GetMapping("/{flatId}/expenses")
     @Transactional(readOnly = true)
     public List<ExpenseResponseDTO> getExpenses(@PathVariable Long flatId) {
@@ -119,7 +127,7 @@ public class FlatController {
                 .collect(Collectors.toList());
     }
 
-    // 7. Log a new bill
+    // 6. Log a new bill
     @PostMapping("/{flatId}/expenses")
     public ResponseEntity<?> addExpense(@PathVariable Long flatId, @RequestBody CreateExpenseRequest request) {
         try {
@@ -132,13 +140,13 @@ public class FlatController {
         }
     }
 
-    // 8. Calculate minimum UPI settlements
+    // 7. Calculate minimum UPI settlements
     @GetMapping("/{flatId}/settlements")
     public List<SettlementDTO> getSettlements(@PathVariable Long flatId) {
         return settlementService.calculateMinimalSettlements(flatId);
     }
 
-    // 9. Get all chores & whose turn it is
+    // 8. Get all chores & whose turn it is
     @GetMapping("/{flatId}/chores")
     @Transactional(readOnly = true)
     public List<ChoreDTO> getChores(@PathVariable Long flatId) {
@@ -147,7 +155,7 @@ public class FlatController {
                 .collect(Collectors.toList());
     }
 
-    // 10. Create a new rotating chore (e.g., "20L Water Can", "Trash Disposal")
+    // 9. Create a new rotating chore (e.g., "20L Water Can", "Trash Disposal")
     @PostMapping("/{flatId}/chores")
     public ResponseEntity<?> createChore(@PathVariable Long flatId, @RequestBody Map<String, String> body) {
         String title = body.get("title");
@@ -170,7 +178,7 @@ public class FlatController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ChoreDTO(saved));
     }
 
-    // 11. Mark chore done & rotate turn to the next roommate using modulo arithmetic
+    // 10. Mark chore done & rotate turn to the next roommate using modulo arithmetic
     @PostMapping("/{flatId}/chores/{choreId}/complete")
     @Transactional
     public ResponseEntity<?> completeAndRotateChore(@PathVariable Long flatId, @PathVariable Long choreId) {

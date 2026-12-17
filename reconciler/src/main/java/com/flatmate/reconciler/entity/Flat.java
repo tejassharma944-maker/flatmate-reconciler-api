@@ -17,6 +17,9 @@ public class Flat {
     @Column(name = "invite_code", nullable = false, unique = true, length = 10)
     private String inviteCode;
 
+    @Column(nullable = false, length = 4)
+    private String pin = "0000";
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -29,6 +32,9 @@ public class Flat {
 
     public String getInviteCode() { return inviteCode; }
     public void setInviteCode(String inviteCode) { this.inviteCode = inviteCode; }
+
+    public String getPin() { return pin; }
+    public void setPin(String pin) { this.pin = pin; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
 }
